@@ -9,11 +9,11 @@
 #include <string>
 #include <optional>
 
-namespace fixcast 
+namespace itch 
 {
 class ITCHParser
 {
-    ITCHParser(RingBuffer<ITCHMessage>& queue, std::string date_yyyymmdd) 
+    ITCHParser(common::RingBuffer<ITCHMessage>& queue, std::string date_yyyymmdd) 
     : queue_(queue), date_(date_yyyymmdd)
     {
         orders_.reserve(1 << 22);
@@ -37,13 +37,15 @@ class ITCHParser
         while (std::fread(header, 1, 2, f) == 2) 
         {
             // Parse the 2 byte header
-            std::uint16_t len = read_u16(header);
+            std::uint16_t len = common::read_u16(header);
             if (len == 0) continue;
             // Read the payload.
             if (std::fread(msg.data(), 1, len, f) != len) break;  // truncated last message.
             on_message(msg.data(), len);
         }
         std::fclose(f);
+        ITCHMessage final = ITCHMessage{}; final.type = itch::type::end;
+        queue_.push(final);
         return true;
     }
 
@@ -73,29 +75,48 @@ class ITCHParser
             // ill-formed entry
             return;
         }
-        uint16_t symbol_id = read_u32(p+1);
-        uint16_t ts = read_u48(p+5);
-        uint16_t order_id = read_u64(p+11);
+        uint16_t symbol_id = common::read_u32(p+1);
+        uint64_t ts = transform_time(common::read_u48(p+5));
+        uint64_t order_id = common::read_u64(p+11);
 
         switch (type) 
         {
             case 'A':  // add order
-            case 'F': return add_order(ts, order_id, symbol_id, static_cast<char>(read_u8(p+19)), read_u32(p+32), read_u32(p+20));  // add order with MPID
-            case 'E': return trade(ts, order_id, symbol_id, read_u32(p+19));  // order executed
-            case 'C': return trade(ts, order_id, symbol_id, read_u32(p+19), read_u32(p+32));  // order executed with price
-            case 'X': return modify_order(ts, order_id, symbol_id, read_u32(p+19));  // order modify (doesn't loose FIFO position)
+            case 'F': return add_order(ts, order_id, symbol_id, static_cast<char>(common::read_u8(p+19)), common::read_u32(p+32), common::read_u32(p+20));  // add order with MPID
+            case 'E': return trade(ts, order_id, symbol_id, common::read_u32(p+19));  // order executed
+            case 'C': return trade(ts, order_id, symbol_id, common::read_u32(p+19), common::read_u32(p+32));  // order executed with price
+            case 'X': return modify_order(ts, order_id, symbol_id, common::read_u32(p+19));  // order modify (doesn't loose FIFO position)
             case 'D': return cancel_order(ts, order_id, symbol_id);  // order delete
-            case 'U': return replace_order(ts, symbol_id, order_id, read_u64(p+19), read_u32(p+27), read_u32(p+31));  // order replace (cancel + add)
+            case 'U': return replace_order(ts, symbol_id, order_id, common::read_u64(p+19), common::read_u32(p+27), common::read_u32(p+31));  // order replace (cancel + add)
             default:  return;
         }
     }
+
+    // return epoch time, from ns from midnight
+    uint64_t transform_time(uint64_t ns_since_midnight)
+    {
+        const int d = std::stoi(date_);
+        int y = d / 10'000;
+        const unsigned m = static_cast<unsigned>((d / 100) % 100);
+        const unsigned day = static_cast<unsigned>(d % 100);
+
+        // Howard Hinnant's civil-to-days algorithm (days since 1970-01-01 UTC)
+        y -= (m <= 2) ? 1 : 0;
+        const int era = (y >= 0 ? y : y - 399) / 400;
+        const unsigned yoe = static_cast<unsigned>(y - era * 400);
+        const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + day - 1;
+        const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        const int64_t days = static_cast<int64_t>(era) * 146'097 + static_cast<int64_t>(doe) - 719'468;
+
+        return static_cast<uint64_t>(days) * 86'400'000'000'000ULL + ns_since_midnight;
+    }   
     
     void add_order(uint64_t ts, uint64_t order_id, uint16_t symbol_id, char side, uint32_t price, uint32_t qty)
     {
         if(orders_.find(order_id)!=orders_.end()) return;
         orders_[order_id] = {price, qty, symbol_id, side};
-        char type = side=='B' ?  fixcast::type::bid : fixcast::type::ask;
-        ITCHMessage message = {order_id, ts, qty, price, type, fixcast::action::add};
+        char type = side=='B' ?  itch::type::bid : itch::type::ask;
+        ITCHMessage message = {order_id, ts, qty, price, type, itch::action::add};
         queue_.push(message);
     }
 
@@ -107,7 +128,7 @@ class ITCHParser
         if(exec_price)  price = *exec_price;
         else price = order.price;
         order.qty -= exec_qty;
-        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, fixcast::type::trade, 255};
+        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, 255};
         queue_.push(message);
     }
 
@@ -116,8 +137,8 @@ class ITCHParser
         if(orders_.find(order_id)==orders_.end()) return;
         auto &order = orders_[order_id];
         order.qty -= delta;
-        char type = order.side=='B' ?  fixcast::type::bid : fixcast::type::ask;
-        ITCHMessage message = {order_id, ts, order.qty, order.price, symbol_id, type, fixcast::action::modify};
+        char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
+        ITCHMessage message = {order_id, ts, order.qty, order.price, symbol_id, type, itch::action::modify};
         queue_.push(message);
     }
 
@@ -125,7 +146,7 @@ class ITCHParser
     {
         if(orders_.find(order_id)==orders_.end()) return;
         orders_.erase(order_id);
-        ITCHMessage message = {order_id, ts, 0, 0, 255, symbol_id, fixcast::action::remove};
+        ITCHMessage message = {order_id, ts, 0, 0, 255, symbol_id, itch::action::remove};
         queue_.push(message);
     }
 
@@ -134,10 +155,10 @@ class ITCHParser
         if(orders_.find(orig_id)==orders_.end()) return;
         if(orders_.find(new_id)!=orders_.end()) return;
         auto &order = orders_[orig_id];
-        char type = order.side=='B' ?  fixcast::type::bid : fixcast::type::ask;
-        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, 255, fixcast::action::remove};
+        char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
+        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, 255, itch::action::remove};
         queue_.push(rem_message);
-        ITCHMessage new_message = {new_id, ts, new_qty, new_price, symbol_id, type, fixcast::action::add};
+        ITCHMessage new_message = {new_id, ts, new_qty, new_price, symbol_id, type, itch::action::add};
         queue_.push(new_message);
     }
 
@@ -150,7 +171,7 @@ class ITCHParser
         uint16_t symbol_id;
         char side;
     };
-    RingBuffer<ITCHMessage> &queue_;
+    common::RingBuffer<ITCHMessage> &queue_;
     std::unordered_map<uint64_t, Order> orders_;
     std::string date_;
 };

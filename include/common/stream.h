@@ -1,6 +1,6 @@
 #include <cstdint>
 
-namespace fixcast 
+namespace common 
 {
     uint8_t read_u8(const uint8_t* data) 
     {

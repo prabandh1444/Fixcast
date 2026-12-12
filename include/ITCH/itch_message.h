@@ -1,7 +1,7 @@
 #include <cstdint>
 #include <cstddef>
 
-namespace fixcast 
+namespace itch 
 {
 
 // Values for tag 279/
@@ -18,6 +18,7 @@ namespace type
 constexpr char bid = '0';
 constexpr char ask = '1';
 constexpr char trade = '2';
+constexpr char end = '3';
 }
 
 // Parsed itch message from binary feed

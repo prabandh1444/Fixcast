@@ -4,7 +4,7 @@
 #include <vector>
 #include <atomic>
 
-namespace fixcast 
+namespace common 
 {
 
 template <typename T>

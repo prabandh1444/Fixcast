@@ -2,8 +2,9 @@
 #include <cinttypes>
 #include <cstdint>
 #include <cstddef>
+#include <chrono>
 
-namespace fixcast 
+namespace common 
 {
 inline bool pin_thread(int) { return false; }
 inline int pin_to_isolated(int) { return -1; }
@@ -32,6 +33,13 @@ inline uint64_t cycle_end() {
         : "rax", "rbx", "rdx"
     );
     return (static_cast<uint64_t>(hi) << 32) | lo;
+}
+
+inline uint64_t time_now_ns() 
+{
+    using namespace std::chrono;
+    return static_cast<uint64_t>(
+        duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
 }
