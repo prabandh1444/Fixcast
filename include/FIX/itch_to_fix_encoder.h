@@ -34,11 +34,13 @@ public:
         std::memcpy(ptr+written, epoch_ts.data(), epoch_ts.length());
         written += epoch_ts.length();
         // Seq No
+        header_.seq = std::min(seqNo, header_.seq);
         std::string seqno = std::to_string(seqNo++);
         seqno = "52=" + seqno + "\x01";
         std::memcpy(ptr+written, seqno.data(), seqno.length());
         written += seqno.length();
         // Entry count
+        header_.count++;
         std::memcpy(ptr+written, "268=1\x01", 6);
         written += 6;
         // Action
@@ -99,6 +101,7 @@ public:
         header_.send_ns = common::time_now_ns();
         if(end) header_.flags = fix::flags::EndOfSession;
         std::memcpy(buf_.data(), &header_, fix::kHeaderSize);
+        header_ = FIXHeader{};
     }
 
 private:

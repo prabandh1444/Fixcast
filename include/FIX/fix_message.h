@@ -5,8 +5,8 @@ namespace fix
 {
     struct FIXHeader // 24B of header
     {
-        uint64_t seq;       // seqno of first FIX message
-        uint16_t count;     // number of FIX messages in this datagram
+        uint64_t seq = UINT64_MAX;       // seqno of first FIX message
+        uint16_t count = 0;     // number of FIX messages in this datagram
         uint16_t flags = 0;     // 0, or flags::EndOfSession
         uint32_t _pad;      // padding for send_ns
         uint64_t send_ns;   // sender's steady_clock in ns just before sending
