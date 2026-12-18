@@ -22,19 +22,16 @@ namespace net
 class MulticastSender 
 {
 public:
-    MulticastSender(const std::string& group, std::uint16_t port)
+    MulticastSender(const char* group, std::uint16_t port)
     {
+        fd_ = socket(AF_INET, SOCK_DGRAM, 0);
+
         dest_.sin_family = AF_INET;
         dest_.sin_port = htons(port);
-        // Multicast address should be `1110*.*.*.*`
-        if (inet_pton(AF_INET, group.c_str(), &dest_.sin_addr) != 1 ||
-            (ntohl(dest_.sin_addr.s_addr) & 0xF0000000u) != 0xE0000000u)
-            throw std::invalid_argument("not an IPv4 multicast group (224.0.0.0/4): " + group);
-        in_addr iface{};
-        if (inet_pton(AF_INET, net::DEFAULT_INTERFACE_IP, &iface) != 1)
-            throw std::invalid_argument("not an IPv4 address");
+        inet_pton(AF_INET, group, &dest_.sin_addr);
 
-        fd_ = ::socket(AF_INET, SOCK_DGRAM, 0);
+        in_addr iface{};
+        inet_pton(AF_INET, net::DEFAULT_INTERFACE_IP, &iface);
         if (fd_ < 0) throw std::runtime_error("socket error");
         char ttl_byte = 0;  // 0 = never leaves this host
         char loop = 1;      // deliver to local listeners
@@ -63,13 +60,13 @@ public:
     // Sends one datagram.
     bool send(const void* data, std::size_t len) 
     {
-        size_t n = ::sendto(fd_, data, len, 0, reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
+        size_t n = sendto(fd_, data, len, 0, reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
         return n==len;
     }
 
     ~MulticastSender() 
     {
-        close(fd_);
+        if(fd_ >= 0) close(fd_);
     }
 
 private:

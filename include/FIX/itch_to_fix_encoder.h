@@ -5,7 +5,10 @@
 #include <ITCH/itch_message.h>
 #include <common/core_utils.h>
 #include <cstring>
-#include <string>
+#include <string> 
+
+#include "net/multicast_sender.h"
+#include "common/spsc.h"
 
 namespace fix
 {
@@ -101,7 +104,27 @@ public:
         header_.send_ns = common::time_now_ns();
         if(end) header_.flags = fix::flags::EndOfSession;
         std::memcpy(buf_.data(), &header_, fix::kHeaderSize);
+    }
+
+    void reset()
+    {
         header_ = FIXHeader{};
+        cursor_ = kHeaderSize;
+    }
+
+    void* get_buf()
+    {
+        static_cast<void*>(buf_.data());
+    }
+
+    size_t get_size() const
+    {
+        return cursor_;
+    }
+
+    bool is_end_flag_set() const
+    {
+        return static_cast<bool>(header_.flags);
     }
 
 private:
@@ -115,6 +138,28 @@ private:
 
 class FIXPublisher
 {
+    FIXPublisher(const char* group, uint16_t port, common::RingBuffer<itch::ITCHMessage> queue) 
+        : sender_(group, port), queue_(queue) {}
+    void publish()
+    {
+        itch::ITCHMessage out;
+        for(;;)
+        {
+            while(!queue_.pop(out));
+            if(encoder_.encode(out)==0)
+            {
+                // Time to flush
+                sender_.send(encoder_.get_buf(), encoder_.get_size());
+                if(encoder_.is_end_flag_set()) break;
+                encoder_.reset();
+            }
+        }
+    }
 
+
+private:
+    net::MulticastSender sender_;
+    common::RingBuffer<itch::ITCHMessage> &queue_;
+    ITCH2FIXEncoder encoder_;
 };
 }
