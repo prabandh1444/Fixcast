@@ -138,9 +138,10 @@ private:
 
 class FIXPublisher
 {
-    FIXPublisher(const char* group, uint16_t port, common::RingBuffer<itch::ITCHMessage> queue) 
+public:
+    FIXPublisher(const char* group, uint16_t port, common::RingBuffer<itch::ITCHMessage> &queue) 
         : sender_(group, port), queue_(queue) {}
-    void publish()
+    void run()
     {
         itch::ITCHMessage out;
         for(;;)

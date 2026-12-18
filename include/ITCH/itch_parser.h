@@ -13,7 +13,8 @@ namespace itch
 {
 class ITCHParser
 {
-    ITCHParser(common::RingBuffer<ITCHMessage>& queue, std::string date_yyyymmdd) 
+public:
+    ITCHParser(common::RingBuffer<ITCHMessage>& queue, const std::string &date_yyyymmdd) 
     : queue_(queue), date_(date_yyyymmdd)
     {
         orders_.reserve(1 << 22);
@@ -117,7 +118,7 @@ class ITCHParser
         orders_[order_id] = {price, qty, symbol_id, side};
         char type = side=='B' ?  itch::type::bid : itch::type::ask;
         ITCHMessage message = {order_id, ts, qty, price, type, itch::action::add};
-        queue_.push(message);
+        while (!queue_.push(message)) {} {}
     }
 
     void trade(uint64_t ts, uint64_t order_id, uint16_t symbol_id, uint32_t exec_qty, std::optional<uint32_t> exec_price = std::nullopt)
@@ -129,7 +130,7 @@ class ITCHParser
         else price = order.price;
         order.qty -= exec_qty;
         ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, 255};
-        queue_.push(message);
+        while (!queue_.push(message)) {}
     }
 
     void modify_order(uint64_t ts, uint64_t order_id, uint16_t symbol_id, uint32_t delta)
@@ -139,7 +140,7 @@ class ITCHParser
         order.qty -= delta;
         char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
         ITCHMessage message = {order_id, ts, order.qty, order.price, symbol_id, type, itch::action::modify};
-        queue_.push(message);
+        while (!queue_.push(message)) {}
     }
 
     void cancel_order(uint64_t ts, uint64_t order_id, uint16_t symbol_id)
@@ -147,7 +148,7 @@ class ITCHParser
         if(orders_.find(order_id)==orders_.end()) return;
         orders_.erase(order_id);
         ITCHMessage message = {order_id, ts, 0, 0, 255, symbol_id, itch::action::remove};
-        queue_.push(message);
+        while (!queue_.push(message)) {}
     }
 
     void replace_order(uint64_t ts, uint16_t symbol_id, uint64_t orig_id, uint64_t new_id, uint32_t new_qty, uint32_t new_price)
@@ -157,12 +158,12 @@ class ITCHParser
         auto &order = orders_[orig_id];
         char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
         ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, 255, itch::action::remove};
-        queue_.push(rem_message);
+        while (!queue_.push(rem_message)) {}
         ITCHMessage new_message = {new_id, ts, new_qty, new_price, symbol_id, type, itch::action::add};
-        queue_.push(new_message);
+        while (!queue_.push(new_message)) {}
     }
 
-    private:
+private:
     struct Order // We maintain this to track the orders sent by the exchange,
     // This is needed to get side on delete or quantity on modify.
     {
