@@ -1,8 +1,11 @@
+#pragma once
+
 #include <cstdint>
 #include <cstddef>
 #include <mutex>
 #include <vector>
 #include <atomic>
+#include <immintrin.h>
 
 namespace common 
 {
@@ -12,7 +15,7 @@ class RingBuffer
 {
 struct alignas(std::hardware_constructive_interference_size) Payload
 {
-    Message m;
+    T m;
     std::atomic<size_t> seqNo = UINT64_MAX; 
 };
 public:

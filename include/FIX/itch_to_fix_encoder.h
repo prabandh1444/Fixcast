@@ -1,14 +1,19 @@
+#pragma once
+
 #include <cstdint>
 #include <vector>
-#include <fix_message.h>
-#include <net/packet.h>
-#include <ITCH/itch_message.h>
-#include <common/core_utils.h>
 #include <cstring>
-#include <string> 
+#include <string>
 
-#include "net/multicast_sender.h"
-#include "common/spsc.h"
+#include <FIX/fix_message.h>
+
+#include <ITCH/itch_message.h>
+
+#include <common/core_utils.h>
+#include <common/spsc.h>
+
+#include <net/packet.h>
+#include <net/multicast_sender.h>
 
 namespace fix
 {
@@ -114,7 +119,7 @@ public:
 
     void* get_buf()
     {
-        static_cast<void*>(buf_.data());
+        return static_cast<void*>(buf_.data());
     }
 
     size_t get_size() const

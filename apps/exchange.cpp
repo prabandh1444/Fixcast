@@ -1,4 +1,8 @@
+#include <thread>
+#include <stdexcept>
+
 #include <common/spsc.h>
+
 #include <ITCH/itch_message.h>
 #include <ITCH/itch_parser.h>
 
@@ -6,8 +10,6 @@
 
 #include "exchange_config.h"
 
-#include <thread>
-#include <stdexcept>
 
 using ItchQueue = common::RingBuffer<itch::ITCHMessage>;
 

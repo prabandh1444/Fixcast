@@ -1,6 +1,4 @@
-#include<ITCH/itch_message.h>
-#include<common/spsc.h>
-#include <common/stream.h>
+#pragma once
 
 #include <unordered_map>
 #include <vector>
@@ -8,6 +6,11 @@
 #include <cstdlib>
 #include <string>
 #include <optional>
+
+#include<common/spsc.h>
+#include <common/stream.h>
+
+#include<ITCH/itch_message.h>
 
 namespace itch 
 {
@@ -117,7 +120,7 @@ public:
         if(orders_.find(order_id)!=orders_.end()) return;
         orders_[order_id] = {price, qty, symbol_id, side};
         char type = side=='B' ?  itch::type::bid : itch::type::ask;
-        ITCHMessage message = {order_id, ts, qty, price, type, itch::action::add};
+        ITCHMessage message = {order_id, ts, qty, price, symbol_id, type, itch::action::add};
         while (!queue_.push(message)) {} {}
     }
 
@@ -129,7 +132,7 @@ public:
         if(exec_price)  price = *exec_price;
         else price = order.price;
         order.qty -= exec_qty;
-        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, 255};
+        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, (char)255};
         while (!queue_.push(message)) {}
     }
 
@@ -147,7 +150,7 @@ public:
     {
         if(orders_.find(order_id)==orders_.end()) return;
         orders_.erase(order_id);
-        ITCHMessage message = {order_id, ts, 0, 0, 255, symbol_id, itch::action::remove};
+        ITCHMessage message = {order_id, ts, 0, 0, symbol_id, (char)255, itch::action::remove};
         while (!queue_.push(message)) {}
     }
 
@@ -157,7 +160,7 @@ public:
         if(orders_.find(new_id)!=orders_.end()) return;
         auto &order = orders_[orig_id];
         char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
-        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, 255, itch::action::remove};
+        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, (char)255, itch::action::remove};
         while (!queue_.push(rem_message)) {}
         ITCHMessage new_message = {new_id, ts, new_qty, new_price, symbol_id, type, itch::action::add};
         while (!queue_.push(new_message)) {}

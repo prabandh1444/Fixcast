@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 
-#include <packet.h>
+#include <net/packet.h>
 
 namespace net 
 {
