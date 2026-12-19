@@ -35,7 +35,6 @@ public:
         if (fd_ < 0) throw std::runtime_error("socket error");
         char ttl_byte = 0;  // 0 = never leaves this host
         char loop = 1;      // deliver to local listeners
-        const int sndbuf = 4 << 20;
         if (setsockopt(fd_, IPPROTO_IP, IP_MULTICAST_IF, &iface, sizeof(iface)) != 0)
         {
             close(fd_);
@@ -44,22 +43,18 @@ public:
         if (setsockopt(fd_, IPPROTO_IP, IP_MULTICAST_TTL, &ttl_byte, sizeof(ttl_byte)) != 0)
         {
             close(fd_);
-            throw std::runtime_error("Unable to set default interface for communication");
+            throw std::runtime_error("Unable to set TTL as 1");
         }
         if (setsockopt(fd_, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) != 0)
         {
             close(fd_);
-            throw std::runtime_error("Unable to set default interface for communication");
-        }
-        if (setsockopt(fd_, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf)) != 0)
-        {
-            close(fd_);
-            throw std::runtime_error("Unable to set default interface for communication");
+            throw std::runtime_error("Unable to set loop=1");
         }
     }
-    // Sends one datagram.
+    // Sends data on UDP, to avoid fragmentation, only send len<=1500.
     bool send(const void* data, std::size_t len) 
     {
+        assert(len <= net::kMaxDatagram);
         size_t n = sendto(fd_, data, len, 0, reinterpret_cast<const sockaddr*>(&dest_), sizeof(dest_));
         return n==len;
     }

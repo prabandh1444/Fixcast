@@ -27,14 +27,14 @@ public:
         addr.sin_port = htons(port);
         inet_pton(AF_INET, group, &addr.sin_addr);
         bind(fd_, reinterpret_cast<const sockaddr*>(&addr), sizeof addr);
-
+ 
         ip_mreq mreq{};
         mreq.imr_multiaddr = addr.sin_addr;
         inet_pton(AF_INET, net::DEFAULT_INTERFACE_IP, &mreq.imr_interface);
         if(setsockopt(fd_, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) != 0)
         {
             close(fd_);
-            throw std::runtime_error("Unable to add to multicast IP");
+            throw std::runtime_error("Unable to add to multicast group");
         }
     }
 
