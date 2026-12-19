@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>

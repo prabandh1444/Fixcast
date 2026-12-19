@@ -8,6 +8,7 @@
 #include <optional>
 
 #include<common/spsc.h>
+#include <common/core_utils.h>
 #include <common/stream.h>
 
 #include<ITCH/itch_message.h>
@@ -80,7 +81,7 @@ public:
             return;
         }
         uint16_t symbol_id = common::read_u32(p+1);
-        uint64_t ts = transform_time(common::read_u48(p+5));
+        uint64_t ts = common::transform_time(common::read_u48(p+5), date_);
         uint64_t order_id = common::read_u64(p+11);
 
         switch (type) 
@@ -95,25 +96,6 @@ public:
             default:  return;
         }
     }
-
-    // return epoch time, from ns from midnight
-    uint64_t transform_time(uint64_t ns_since_midnight)
-    {
-        const int d = std::stoi(date_);
-        int y = d / 10'000;
-        const unsigned m = static_cast<unsigned>((d / 100) % 100);
-        const unsigned day = static_cast<unsigned>(d % 100);
-
-        // Howard Hinnant's civil-to-days algorithm (days since 1970-01-01 UTC)
-        y -= (m <= 2) ? 1 : 0;
-        const int era = (y >= 0 ? y : y - 399) / 400;
-        const unsigned yoe = static_cast<unsigned>(y - era * 400);
-        const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + day - 1;
-        const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        const int64_t days = static_cast<int64_t>(era) * 146'097 + static_cast<int64_t>(doe) - 719'468;
-
-        return static_cast<uint64_t>(days) * 86'400'000'000'000ULL + ns_since_midnight;
-    }   
     
     void add_order(uint64_t ts, uint64_t order_id, uint16_t symbol_id, char side, uint32_t price, uint32_t qty)
     {

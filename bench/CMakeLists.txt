@@ -5,3 +5,4 @@ function(add_module_bench name src)
 endfunction()
 
 add_module_bench(bench_spsc bench_spsc.cpp)
+add_module_bench(bench_multicast bench_multicast.cpp)

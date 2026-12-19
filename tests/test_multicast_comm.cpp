@@ -29,10 +29,10 @@ TEST(MULTICAST, RTTesting)
 
     std::thread reciever_t([&] {
         size_t cursor = 0;
-        char rec_buff[1024];
+        char rec_buff[net::kMaxDatagram+1];
         for(;;)
         {
-            size_t rbytes = reciever.receive(rec_buff, 1024);
+            size_t rbytes = reciever.receive(rec_buff, net::kMaxDatagram+1);
             std::memcpy(out.data()+cursor, rec_buff, rbytes);
             cursor += rbytes;
             if(cursor==expected_len) break;

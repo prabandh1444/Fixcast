@@ -79,4 +79,23 @@ inline uint64_t time_now_ns()
         duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
+// return epoch time, from ns from midnight
+uint64_t transform_time(uint64_t ns_since_midnight, std::string date)
+{
+    const int d = std::stoi(date);
+    int y = d / 10'000;
+    const unsigned m = static_cast<unsigned>((d / 100) % 100);
+    const unsigned day = static_cast<unsigned>(d % 100);
+
+    // Howard Hinnant's civil-to-days algorithm (days since 1970-01-01 UTC)
+    y -= (m <= 2) ? 1 : 0;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + day - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int64_t days = static_cast<int64_t>(era) * 146'097 + static_cast<int64_t>(doe) - 719'468;
+
+    return static_cast<uint64_t>(days) * 86'400'000'000'000ULL + ns_since_midnight;
+}
+
 }

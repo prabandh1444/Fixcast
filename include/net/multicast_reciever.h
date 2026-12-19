@@ -36,6 +36,14 @@ public:
             close(fd_);
             throw std::runtime_error("Unable to add to multicast group");
         }
+        timeval tv{};
+        tv.tv_sec = 0;
+        tv.tv_usec = 200'000;  // 200 ms
+       if (setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) != 0) 
+       {
+            close(fd_);
+            throw std::runtime_error("Unable to set recb timeout");
+        }
     }
 
     ~MulticastReceiver() 
