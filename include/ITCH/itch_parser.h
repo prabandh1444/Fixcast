@@ -10,6 +10,7 @@
 #include<common/spsc.h>
 #include <common/core_utils.h>
 #include <common/stream.h>
+#include <limits>
 
 #include<ITCH/itch_message.h>
 
@@ -18,6 +19,11 @@ namespace itch
 class ITCHParser
 {
 public:
+    struct ITCHStats
+    {
+        uint16_t malformed_messages = 0;
+    };
+
     ITCHParser(common::RingBuffer<ITCHMessage>& queue, const std::string &date_yyyymmdd) 
     : queue_(queue), date_(date_yyyymmdd)
     {
@@ -50,7 +56,7 @@ public:
         }
         std::fclose(f);
         ITCHMessage final = ITCHMessage{}; final.type = itch::type::end;
-        queue_.push(final);
+        while(!queue_.push(final)) {};
         return true;
     }
 
@@ -73,14 +79,16 @@ public:
     // Main function
     void on_message(const uint8_t* p, uint16_t len)
     {
+        if(len==0) return;
         char type = static_cast<char>(p[0]);
         uint16_t expected_len = expected_length(type);
         if(len<expected_len) 
         {
             // ill-formed entry
+            stats_.malformed_messages++;
             return;
         }
-        uint16_t symbol_id = common::read_u32(p+1);
+        uint16_t symbol_id = common::read_u16(p+1);
         uint64_t ts = common::transform_time(common::read_u48(p+5), date_);
         uint64_t order_id = common::read_u64(p+11);
 
@@ -114,7 +122,8 @@ public:
         if(exec_price)  price = *exec_price;
         else price = order.price;
         order.qty -= exec_qty;
-        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, (char)255};
+        if(order.qty == 0) orders_.erase(order_id);
+        ITCHMessage message = {order_id, ts, exec_qty, price, symbol_id, itch::type::trade, std::numeric_limits<char>::max()};
         while (!queue_.push(message)) {}
     }
 
@@ -132,7 +141,7 @@ public:
     {
         if(orders_.find(order_id)==orders_.end()) return;
         orders_.erase(order_id);
-        ITCHMessage message = {order_id, ts, 0, 0, symbol_id, (char)255, itch::action::remove};
+        ITCHMessage message = {order_id, ts, 0, 0, symbol_id, std::numeric_limits<char>::max(), itch::action::remove};
         while (!queue_.push(message)) {}
     }
 
@@ -142,8 +151,10 @@ public:
         if(orders_.find(new_id)!=orders_.end()) return;
         auto &order = orders_[orig_id];
         char type = order.side=='B' ?  itch::type::bid : itch::type::ask;
-        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, (char)255, itch::action::remove};
+        ITCHMessage rem_message = {orig_id, ts, 0, 0, symbol_id, std::numeric_limits<char>::max(), itch::action::remove};
         while (!queue_.push(rem_message)) {}
+        orders_[new_id] = {new_price, new_qty, symbol_id, order.side};
+        orders_.erase(orig_id);
         ITCHMessage new_message = {new_id, ts, new_qty, new_price, symbol_id, type, itch::action::add};
         while (!queue_.push(new_message)) {}
     }
@@ -160,5 +171,6 @@ private:
     common::RingBuffer<ITCHMessage> &queue_;
     std::unordered_map<uint64_t, Order> orders_;
     std::string date_;
+    ITCHStats stats_;
 };
 }
