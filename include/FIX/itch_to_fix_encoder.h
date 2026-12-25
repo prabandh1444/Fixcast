@@ -36,6 +36,7 @@ public:
         const char* idempodent = "8=FIX.4.4\0019=000\00135=X\00149=SIM\00156=FEED\001";
         size_t id_len = strlen(idempodent);
         std::memcpy(ptr+written, idempodent, id_len);
+        written += id_len;
         // Timestamp 
         std::string epoch_ts = std::to_string(out.timestamp);
         epoch_ts = "52=" + epoch_ts + "\x01";
@@ -44,7 +45,7 @@ public:
         // Seq No
         header_.seq = std::min(seqNo, header_.seq);
         std::string seqno = std::to_string(seqNo++);
-        seqno = "52=" + seqno + "\x01";
+        seqno = "34=" + seqno + "\x01";
         std::memcpy(ptr+written, seqno.data(), seqno.length());
         written += seqno.length();
         // Entry count
@@ -52,12 +53,12 @@ public:
         std::memcpy(ptr+written, "268=1\x01", 6);
         written += 6;
         // Action
-        std::string action = std::to_string(out.action);
+        std::string action = std::to_string(out.action-'0');
         action = "279=" + action + "\x01";
         std::memcpy(ptr+written, action.data(), action.length());
         written += action.length();
         // Type
-        std::string type = std::to_string(out.type);
+        std::string type = std::to_string(out.type-'0');
         if(type != "255")
         {
              type = "269=" + type + "\x01";
@@ -66,7 +67,7 @@ public:
         }
         // orderid
         std::string oid = std::to_string(out.order_id);
-        oid = "269=" + oid + "\x01";
+        oid = "278=" + oid + "\x01";
         std::memcpy(ptr+written, oid.data(), oid.length());
         written += oid.length();
         // symbol id
@@ -95,10 +96,16 @@ public:
         written += 7;
 
         // backfill bodylen and checksum
-        std::memcpy(ptr+12, std::to_string(written).data(), 3);
+        int body_len = written-23;
+        ptr[12] = '0' + (body_len / 100) % 10;
+        ptr[13] = '0' + (body_len / 10) % 10;
+        ptr[14] = '0' + (body_len % 10);
         size_t checksum = 0;
-        for(size_t i=0;i<written;i++) checksum = (checksum+ptr[i])&(fix::MOD-1);
-        std::memcpy(ptr+written-4, std::to_string(checksum).data(), 3);
+        for(size_t i=0;i<written-7;i++) checksum = (checksum+ptr[i])&(fix::MOD-1);
+        // std::memcpy(ptr+written-4, std::to_string(checksum).data(), 3);
+        ptr[written-4] = '0' + (checksum / 100) % 10;
+        ptr[written-3] = '0' + (checksum / 10) % 10;
+        ptr[written-2] = '0' + (checksum % 10);
 
         cursor_ += written;
         return written;
@@ -106,7 +113,6 @@ public:
 
     void prepare_header(bool end)
     {
-        header_.send_ns = common::time_now_ns();
         if(end) header_.flags = fix::flags::EndOfSession;
         std::memcpy(buf_.data(), &header_, fix::kHeaderSize);
     }
@@ -132,6 +138,7 @@ public:
         return static_cast<bool>(header_.flags);
     }
 
+    fix::FIXHeader& get_header() {return header_;}
 private:
     size_t seqNo;
     size_t cursor_;
@@ -155,9 +162,10 @@ public:
             if(encoder_.encode(out)==0)
             {
                 // Time to flush
+                encoder_.get_header().send_ns = common::time_now_ns();
                 sender_.send(encoder_.get_buf(), encoder_.get_size());
                 if(encoder_.is_end_flag_set()) break;
-                encoder_.reset();
+                encoder_.reset(); encoder_.encode(out);
             }
         }
     }

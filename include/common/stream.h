@@ -30,6 +30,6 @@ namespace common
     uint64_t read_u64(const uint8_t* data) 
     {
         return (static_cast<uint64_t>(read_u32(data))<<32) |
-            static_cast<uint64_t>(read_u16(&data[4]));
+            static_cast<uint64_t>(read_u32(&data[4]));
     }
 }
