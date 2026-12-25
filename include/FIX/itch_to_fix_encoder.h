@@ -6,6 +6,7 @@
 #include <string>
 
 #include <FIX/fix_message.h>
+#include <FIX/symbol_registry.h>
 
 #include <ITCH/itch_message.h>
 
@@ -21,7 +22,10 @@ namespace fix
 class ITCH2FIXEncoder
 {
 public:
-    ITCH2FIXEncoder() : seqNo(0), cursor_(kHeaderSize), maxSize_(net::kMaxDatagram), buf_(maxSize_), header_() {}
+    ITCH2FIXEncoder() : seqNo(0), cursor_(kHeaderSize), maxSize_(net::kMaxDatagram), buf_(maxSize_), header_() 
+    {
+        registry_ = load_symbols(fix::symbol_filepath);
+    }
     
     uint16_t encode(itch::ITCHMessage &out)
     {
@@ -59,38 +63,30 @@ public:
         written += action.length();
         // Type
         std::string type = std::to_string(out.type-'0');
-        if(type != "255")
-        {
-             type = "269=" + type + "\x01";
-            std::memcpy(ptr+written, type.data(), type.length());
-            written += type.length();
-        }
+        type = "269=" + type + "\x01";
+        std::memcpy(ptr+written, type.data(), type.length());
+        written += type.length();
         // orderid
         std::string oid = std::to_string(out.order_id);
         oid = "278=" + oid + "\x01";
         std::memcpy(ptr+written, oid.data(), oid.length());
         written += oid.length();
+
         // symbol id
-        std::string symbolid = std::to_string(out.symbol_id);
-        symbolid = "48=" + symbolid + "\x01";
+        std::string symbolid = registry_.locate_to_sym[out.symbol_id];
+        symbolid = "55=" + symbolid + "\x01";
         std::memcpy(ptr+written, symbolid.data(), symbolid.length());
         written += symbolid.length();
         // price
         std::string price = std::to_string(out.price);
-        if(price != "0")
-        {
-            price = "270=" + price + "\x01";
-            std::memcpy(ptr+written, price.data(), price.length());
-            written += price.length();
-        }
+        price = "44=" + price + "\x01";
+        std::memcpy(ptr+written, price.data(), price.length());
+        written += price.length();
         // qty
         std::string qty = std::to_string(out.qty);
-        if(qty != "0")
-        {
-            qty = "271=" + qty + "\x01";
-            std::memcpy(ptr+written, qty.data(), qty.length());
-            written += qty.length();
-        }
+        qty = "38=" + qty + "\x01";
+        std::memcpy(ptr+written, qty.data(), qty.length());
+        written += qty.length();
         // checksum
         std::memcpy(ptr+written, "10=000\x01", 7);
         written += 7;
@@ -145,6 +141,7 @@ private:
     size_t maxSize_;
     std::vector<uint8_t> buf_;
     fix::FIXHeader header_;
+    SymbolRegistry registry_;
 };
 
 
@@ -169,7 +166,6 @@ public:
             }
         }
     }
-
 
 private:
     net::MulticastSender sender_;

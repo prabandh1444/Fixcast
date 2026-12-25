@@ -21,9 +21,25 @@ namespace fix
         constexpr uint16_t EndOfSession = 1;
     } 
 
-    constexpr size_t kMaxMessageSize = 200;
-
-    constexpr char SOH = '\x01';
+    constexpr size_t kMaxMessageSize = 350;
 
     constexpr uint16_t MOD = (1<<8);
+
+    static constexpr char SOH = '\x01';
+    static constexpr char EQ  = '=';
+    static constexpr char DECIMAL = '.';
+
+    static constexpr size_t PHF_SIZE = (1ull<<8);
+    static constexpr size_t MAX_POWER = 13;
+
+    static uint64_t yymmdd = 0;
+    static uint64_t epoch_yymmdd = 0;
+
+    const char* symbol_filepath = "/home/prabandh/Documents/Fixcast/symbols.csv";
+
+    struct SymbolPayload
+    {
+        uint64_t ticker_; // Ticker stored upto 6 bytes
+        uint32_t local_id_; // This is the continous id we will be using to build orderbook
+    };
 }
